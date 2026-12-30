@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  html,
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: calc(1rem + var(--safe-bottom));
+}
+
+.pb-nav-safe {
+  padding-bottom: calc(5.5rem + var(--safe-bottom));
+}
+
+/* Smooth visual loop animations for exercise demos (3s loop) */
+@keyframes demo-push-h {
+  0%, 100% { transform: translateX(0px); }
+  50% { transform: translateX(26px); }
+}
+
+@keyframes demo-push-v {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-28px); }
+}
+
+@keyframes demo-pull-h {
+  0%, 100% { transform: translateX(22px); }
+  50% { transform: translateX(-8px); }
+}
+
+@keyframes demo-pull-v {
+  0%, 100% { transform: translateY(-24px); }
+  50% { transform: translateY(8px); }
+}
+
+@keyframes demo-squat {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(20px) scaleY(0.86); }
+}
+
+@keyframes demo-hinge {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(32deg); }
+}
+
+@keyframes demo-curl {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-92deg); }
+}
+
+@keyframes demo-extend {
+  0%, 100% { transform: rotate(-65deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes demo-raise {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-72deg); }
+}
+
+@keyframes demo-calf {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-16px); }
+}
+
+@keyframes demo-core {
+  0%, 100% { transform: rotate(0deg) translateY(0px); }
+  50% { transform: rotate(-22deg) translateY(-6px); }
+}
+
+.anim-push-h { animation: demo-push-h 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.anim-push-v { animation: demo-push-v 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.anim-pull-h { animation: demo-pull-h 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.anim-pull-v { animation: demo-pull-v 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.anim-squat { animation: demo-squat 3s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 85%; }
+.anim-hinge { animation: demo-hinge 3s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 52% 62%; }
+.anim-curl { animation: demo-curl 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 56%; }
+.anim-extend { animation: demo-extend 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 54%; }
+.anim-raise { animation: demo-raise 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 52% 38%; }
+.anim-calf { animation: demo-calf 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.anim-core { animation: demo-core 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 72%; }
