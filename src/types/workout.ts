@@ -14,6 +14,12 @@ export type WorkoutDurationMinutes = 30 | 45 | 60 | 75;
 
 export type DaysPerWeek = 2 | 3 | 4 | 5 | 6;
 
+export type ProgramPresetId = 'auto' | 'masculino_hipertrofia_6d';
+
+export type ExerciseTrackingUnit = 'reps' | 'seconds' | 'minutes';
+
+export type WorkoutTemplateKind = 'strength' | 'recovery';
+
 export type MuscleGroup =
   | 'peito'
   | 'costas'
@@ -24,7 +30,9 @@ export type MuscleGroup =
   | 'posterior'
   | 'gluteos'
   | 'panturrilha'
-  | 'abdomen';
+  | 'abdomen'
+  | 'cardio'
+  | 'mobilidade';
 
 export type MovementPattern =
   | 'push_h'
@@ -37,7 +45,9 @@ export type MovementPattern =
   | 'extend'
   | 'raise'
   | 'calf'
-  | 'core';
+  | 'core'
+  | 'cardio'
+  | 'mobility';
 
 export type EquipmentType = 'maquina' | 'halteres' | 'cabo' | 'barra' | 'peso_corporal';
 
@@ -66,6 +76,8 @@ export interface ExerciseDefinition {
   substitutes: string[];
   /** Slot opcional pronto para vídeo MP4/WebM ou GIF próprio no futuro */
   mediaUrl?: string;
+  /** Unidade de medida da série (padrão: 'reps', ou 'seconds' quando weightStep === 0) */
+  trackingUnit?: ExerciseTrackingUnit;
 }
 
 export interface UserProfile {
@@ -81,6 +93,7 @@ export interface UserProfile {
   proteinGoalGrams: number;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  presetId?: ProgramPresetId;
   createdAt: string;
   updatedAt: string;
 }
@@ -91,6 +104,8 @@ export interface PlannedExercise {
   minReps: number;
   maxReps: number;
   restSeconds: number;
+  repGoalLabel?: string;
+  cueOverride?: string;
 }
 
 export interface WorkoutTemplate {
@@ -99,12 +114,14 @@ export interface WorkoutTemplate {
   title: string; // Ex: "Peito, Ombros e Tríceps"
   subtitle: string; // Ex: "Empurrar · Foco em parte superior"
   estimatedMinutes: number;
+  kind?: WorkoutTemplateKind;
   exercises: PlannedExercise[];
 }
 
 export interface TrainingProgram {
   id: 'current';
   splitName: string; // Nome amigável, sem jargão
+  presetId?: ProgramPresetId;
   templates: WorkoutTemplate[];
   /** Índice do próximo treino na fila rotativa (0..templates.length-1) */
   nextTemplateIndex: number;
@@ -164,6 +181,7 @@ export interface WorkoutSession {
   totalSets: number;
   prsHit: number;
   wasDeload: boolean;
+  wasRecovery?: boolean;
   exercises: CompletedExerciseLog[];
 }
 
@@ -195,6 +213,7 @@ export interface ActiveWorkoutDraft {
   templateCode: string;
   templateTitle: string;
   wasDeload: boolean;
+  wasRecovery?: boolean;
   startedAt: string;
   queue: DraftQueueItem[];
   currentExerciseIndex: number;

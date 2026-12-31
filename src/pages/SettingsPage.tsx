@@ -157,6 +157,15 @@ export function SettingsPage({
           Seu programa atual
         </h2>
         <div className="mb-3 text-xs text-slate-600">
+          {profile.presetId === 'masculino_hipertrofia_6d' ? (
+            <span className="mb-1 block font-bold text-blue-700">
+              Ficha Pronta · Hipertrofia Masculina (6 Dias)
+            </span>
+          ) : (
+            <span className="mb-1 block font-bold text-slate-800">
+              Plano automático personalizado
+            </span>
+          )}
           <strong>{profile.daysPerWeek}×/semana</strong> · ~{profile.durationMinutes}{' '}
           min · Proteína: <strong>{profile.proteinGoalGrams}g/dia</strong>
         </div>

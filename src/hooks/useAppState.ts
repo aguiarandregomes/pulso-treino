@@ -19,6 +19,7 @@ import type {
   FocusArea,
   FullBackupPayload,
   JointLimitation,
+  ProgramPresetId,
   ProteinDayLog,
   UserProfile,
   WeightEntry,
@@ -35,6 +36,7 @@ export interface OnboardingAnswers {
   focus: FocusArea;
   weightKg: number;
   limitations: JointLimitation[];
+  presetId?: ProgramPresetId;
 }
 
 export function getTodayKey(): string {
@@ -85,6 +87,7 @@ export function useAppState() {
         proteinGoalGrams: calculateProteinGoal(answers.weightKg),
         soundEnabled: state.profile?.soundEnabled ?? true,
         vibrationEnabled: state.profile?.vibrationEnabled ?? true,
+        presetId: answers.presetId ?? 'auto',
         createdAt: state.profile?.createdAt ?? now,
         updatedAt: now,
       };
@@ -106,6 +109,7 @@ export function useAppState() {
           templateCode: firstTpl.code,
           templateTitle: firstTpl.title,
           wasDeload: false,
+          wasRecovery: firstTpl.kind === 'recovery',
           startedAt: now,
           queue: firstTpl.exercises.map((ex) => ({ ...ex })),
           currentExerciseIndex: 0,
@@ -153,6 +157,31 @@ export function useAppState() {
     [state.profile, reload]
   );
 
+  const selectProgramPreset = useCallback(
+    async (presetId: ProgramPresetId) => {
+      if (!state.profile) return;
+      const updated: UserProfile = {
+        ...state.profile,
+        presetId,
+        daysPerWeek:
+          presetId === 'masculino_hipertrofia_6d' ? 6 : state.profile.daysPerWeek,
+        durationMinutes:
+          presetId === 'masculino_hipertrofia_6d'
+            ? 60
+            : state.profile.durationMinutes,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextProgram = generateTrainingProgram(updated);
+      await Promise.all([
+        localRepository.saveProfile(updated),
+        localRepository.saveProgram(nextProgram),
+        localRepository.saveActiveDraft(null),
+      ]);
+      await reload();
+    },
+    [state.profile, reload]
+  );
+
   const startWorkout = useCallback(
     async (templateIndex?: number): Promise<ActiveWorkoutDraft | null> => {
       if (!state.profile || !state.program) return null;
@@ -163,13 +192,15 @@ export function useAppState() {
 
       const cycle = getCycleStatus(state.program, state.profile.daysPerWeek);
       const now = new Date().toISOString();
+      const isRecovery = template.kind === 'recovery';
 
       const draft: ActiveWorkoutDraft = {
         id: 'active',
         templateId: template.id,
         templateCode: template.code,
         templateTitle: template.title,
-        wasDeload: cycle.isDeloadWeek,
+        wasDeload: isRecovery ? false : cycle.isDeloadWeek,
+        wasRecovery: isRecovery,
         startedAt: now,
         queue: template.exercises.map((ex) => ({ ...ex })),
         currentExerciseIndex: 0,
@@ -232,6 +263,7 @@ export function useAppState() {
         totalSets,
         prsHit,
         wasDeload: draft.wasDeload,
+        wasRecovery: Boolean(draft.wasRecovery),
         exercises: completedExercises,
       };
 
@@ -240,7 +272,8 @@ export function useAppState() {
         state.profile.daysPerWeek,
         completedExercises,
         draft.wasDeload,
-        draft.templateId
+        draft.templateId,
+        Boolean(draft.wasRecovery)
       );
 
       await Promise.all([
@@ -332,6 +365,7 @@ export function useAppState() {
     ...state,
     completeOnboarding,
     updateProfileSettings,
+    selectProgramPreset,
     startWorkout,
     updateActiveDraft,
     finishWorkout,

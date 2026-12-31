@@ -4,6 +4,7 @@ import {
   calculateProteinGoal,
   generateTrainingProgram,
   getSafeSubstitutes,
+  getStarterWeight,
 } from '../programGenerator';
 import {
   advanceProgramAfterSession,
@@ -273,5 +274,167 @@ describe('progressionEngine', () => {
     // Usuário escolheu fazer Treino B diretamente na aba Plano
     const next = advanceProgramAfterSession(program, 3, [], false, 'tpl_b');
     expect(next.nextTemplateIndex).toBe(2); // Vai para C, sem repetir B!
+  });
+});
+
+describe('ficha pronta Hipertrofia Masculina 6 Dias', () => {
+  const presetUser: UserProfile = {
+    ...sampleUser,
+    daysPerWeek: 6,
+    durationMinutes: 60,
+    experience: 'intermediario',
+    presetId: 'masculino_hipertrofia_6d',
+  };
+
+  it('gera exatamente os 6 dias com Dia 3 de recuperação ativa e metas fiéis à planilha', () => {
+    const program = generateTrainingProgram(presetUser);
+    expect(program.presetId).toBe('masculino_hipertrofia_6d');
+    expect(program.templates).toHaveLength(6);
+
+    const day1 = program.templates[0];
+    expect(day1.code).toBe('1');
+    expect(day1.kind).toBe('strength');
+    expect(day1.exercises).toHaveLength(6);
+    expect(day1.exercises[3].exerciseId).toBe('barra_fixa_puxador');
+    expect(day1.exercises[3].repGoalLabel).toBe('Até à falha');
+
+    const day2 = program.templates[1];
+    expect(day2.exercises[4].exerciseId).toBe('panturrilha_maquina');
+    expect(day2.exercises[4].sets).toBe(5);
+
+    const day3 = program.templates[2];
+    expect(day3.code).toBe('3');
+    expect(day3.kind).toBe('recovery');
+    expect(day3.exercises.map((e) => e.exerciseId)).toEqual([
+      'cardio_liss',
+      'mobilidade_articulacoes',
+      'liberacao_miofascial',
+    ]);
+    expect(day3.exercises.every((e) => e.sets === 1)).toBe(true);
+
+    const day4 = program.templates[3];
+    expect(day4.exercises[3].exerciseId).toBe('paralelas_banco');
+    expect(day4.exercises[3].repGoalLabel).toBe('Até à falha');
+
+    const day5 = program.templates[4];
+    expect(day5.exercises[5].exerciseId).toBe('prancha_isometrica');
+    expect(day5.exercises[5].repGoalLabel).toBe('Máx. tempo');
+
+    const day6 = program.templates[5];
+    expect(day6.exercises[4].exerciseId).toBe('panturrilha_sentada');
+    expect(day6.exercises[4].sets).toBe(5);
+  });
+
+  it('aplica proteção articular na ficha pronta sem quebrar o Dia 3', () => {
+    const limitedUser: UserProfile = {
+      ...presetUser,
+      limitations: ['ombro', 'joelho', 'lombar'],
+    };
+    const program = generateTrainingProgram(limitedUser);
+    expect(program.templates).toHaveLength(6);
+
+    for (const tpl of program.templates) {
+      if (tpl.kind === 'recovery') {
+        expect(tpl.exercises).toHaveLength(3);
+        continue;
+      }
+      for (const item of tpl.exercises) {
+        const def = getExerciseById(item.exerciseId);
+        expect(def.jointStress.some((j) => limitedUser.limitations.includes(j))).toBe(false);
+      }
+    }
+  });
+
+  it('retorna carga inicial 0 para exercícios peso corporal e recuperação', () => {
+    expect(getStarterWeight(getExerciseById('barra_fixa_puxador'), presetUser)).toBe(0);
+    expect(getStarterWeight(getExerciseById('paralelas_banco'), presetUser)).toBe(0);
+    expect(getStarterWeight(getExerciseById('cardio_liss'), presetUser)).toBe(0);
+    expect(getStarterWeight(getExerciseById('prancha_isometrica'), presetUser)).toBe(0);
+  });
+
+  it('respeita minReps/maxReps do template, peso corporal 0 kg e atividades em minutos', () => {
+    // Supino Inclinado no Dia 1 usa 6–10 reps (padrão do catálogo é 8–12)
+    const inclineOutcome = calculateNextProgression({
+      exerciseId: 'supino_inclinado_halteres',
+      sets: [
+        { setNumber: 1, weightKg: 20, reps: 10, completedAt: '2026-01-01T10:05:00Z' },
+        { setNumber: 2, weightKg: 20, reps: 10, completedAt: '2026-01-01T10:08:00Z' },
+      ],
+      feedback: 'no_limite',
+      wasDeload: false,
+      minReps: 6,
+      maxReps: 10,
+    });
+    expect(inclineOutcome.nextWeightKg).toBe(22.5);
+    expect(inclineOutcome.nextTargetReps).toBe(6);
+
+    // Barra fixa feita com peso corporal (0 kg)
+    const pullupOutcome = calculateNextProgression({
+      exerciseId: 'barra_fixa_puxador',
+      sets: [
+        { setNumber: 1, weightKg: 0, reps: 12, completedAt: '2026-01-01T10:05:00Z' },
+      ],
+      feedback: 'sobrou',
+      wasDeload: false,
+      minReps: 6,
+      maxReps: 12,
+    });
+    expect(pullupOutcome.nextWeightKg).toBe(0);
+    expect(pullupOutcome.nextTargetReps).toBe(13);
+    expect(pullupOutcome.progressionLabel).toContain('2.5 kg');
+
+    // Recuperação ativa em minutos não disputa PR
+    const cardioOutcome = calculateNextProgression({
+      exerciseId: 'cardio_liss',
+      sets: [
+        { setNumber: 1, weightKg: 0, reps: 35, completedAt: '2026-01-01T10:35:00Z' },
+      ],
+      feedback: 'no_limite',
+      wasDeload: false,
+      minReps: 30,
+      maxReps: 40,
+    });
+    expect(cardioOutcome.hitPR).toBe(false);
+    expect(cardioOutcome.nextTargetReps).toBe(35);
+    expect(cardioOutcome.progressionLabel).toBe('Recuperação ativa concluída');
+  });
+
+  it('mantém 1 série em atividades de 1 série mesmo em semana de deload', () => {
+    const target = getPrescribedTarget(
+      {
+        exerciseId: 'cardio_liss',
+        sets: 1,
+        minReps: 30,
+        maxReps: 40,
+        restSeconds: 0,
+      },
+      undefined,
+      presetUser,
+      true
+    );
+    expect(target.sets).toBe(1);
+    expect(target.targetReps).toBe(35);
+    expect(target.isDeload).toBe(false);
+  });
+
+  it('avança fila após Dia 3 de recuperação sem acumular fadiga nem ativar deload', () => {
+    const base = generateTrainingProgram(presetUser);
+    const readyForDay3 = {
+      ...base,
+      nextTemplateIndex: 2,
+      completedInCycle: 20, // já passou da semana 4
+      consecutiveFatigueSessions: 1,
+    };
+    const next = advanceProgramAfterSession(
+      readyForDay3,
+      6,
+      [],
+      false,
+      'tpl_3',
+      true
+    );
+    expect(next.nextTemplateIndex).toBe(3); // vai para o Dia 4 (Push)
+    expect(next.consecutiveFatigueSessions).toBe(1);
+    expect(next.deloadActive).toBe(false);
   });
 });

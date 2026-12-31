@@ -4,10 +4,12 @@ import type { ExerciseDefinition, MovementPattern, MuscleGroup } from '../types/
 interface ExerciseVisualProps {
   exercise: ExerciseDefinition;
   compact?: boolean;
+  cueOverride?: string;
 }
 
 /** Mini mapa anatômico limpo destacando o grupo muscular alvo */
 function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
+  const isRecovery = muscle === 'cardio' || muscle === 'mobilidade';
   const isBack =
     muscle === 'costas' ||
     muscle === 'posterior' ||
@@ -15,19 +17,22 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
     muscle === 'panturrilha' ||
     muscle === 'triceps';
 
-  const active = '#2563EB';
+  const active = isRecovery ? '#10B981' : '#2563EB';
   const inactive = '#CBD5E1';
 
   return (
     <div className="flex flex-col items-center gap-0.5 rounded-2xl bg-white/95 px-2.5 py-1.5 shadow-sm ring-1 ring-slate-200/80">
       <span className="text-[9px] font-bold tracking-wide text-slate-400 uppercase">
-        {isBack ? 'Costas' : 'Frente'}
+        {isRecovery ? 'Corpo' : isBack ? 'Costas' : 'Frente'}
       </span>
       <svg viewBox="0 0 64 112" className="h-13 w-9" aria-hidden="true">
         {/* Cabeça */}
         <circle cx="32" cy="11" r="7" fill="#94A3B8" />
         {/* Tronco base */}
-        <path d="M20 22 C20 20 44 20 44 22 L41 56 L23 56 Z" fill={inactive} />
+        <path
+          d="M20 22 C20 20 44 20 44 22 L41 56 L23 56 Z"
+          fill={isRecovery ? active : inactive}
+        />
         {/* Peito ou Costas */}
         {muscle === 'peito' && (
           <path d="M21 24 Q32 28 43 24 L42 36 Q32 39 22 36 Z" fill={active} />
@@ -44,13 +49,13 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           cx="18"
           cy="26"
           r="5"
-          fill={muscle === 'ombros' ? active : inactive}
+          fill={muscle === 'ombros' || isRecovery ? active : inactive}
         />
         <circle
           cx="46"
           cy="26"
           r="5"
-          fill={muscle === 'ombros' ? active : inactive}
+          fill={muscle === 'ombros' || isRecovery ? active : inactive}
         />
         {/* Braços (Bíceps / Tríceps) */}
         <rect
@@ -76,7 +81,7 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           width="20"
           height="11"
           rx="5"
-          fill={muscle === 'gluteos' ? active : inactive}
+          fill={muscle === 'gluteos' || isRecovery ? active : inactive}
         />
         {/* Coxas (Quadríceps / Posterior) */}
         <rect
@@ -85,7 +90,11 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           width="8.5"
           height="24"
           rx="4"
-          fill={muscle === 'quadriceps' || muscle === 'posterior' ? active : inactive}
+          fill={
+            muscle === 'quadriceps' || muscle === 'posterior' || isRecovery
+              ? active
+              : inactive
+          }
         />
         <rect
           x="33.5"
@@ -93,7 +102,11 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           width="8.5"
           height="24"
           rx="4"
-          fill={muscle === 'quadriceps' || muscle === 'posterior' ? active : inactive}
+          fill={
+            muscle === 'quadriceps' || muscle === 'posterior' || isRecovery
+              ? active
+              : inactive
+          }
         />
         {/* Panturrilhas */}
         <rect
@@ -102,7 +115,7 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           width="7"
           height="18"
           rx="3.5"
-          fill={muscle === 'panturrilha' ? active : inactive}
+          fill={muscle === 'panturrilha' || isRecovery ? active : inactive}
         />
         <rect
           x="34"
@@ -110,10 +123,14 @@ function MuscleMapBadge({ muscle }: { muscle: MuscleGroup }) {
           width="7"
           height="18"
           rx="3.5"
-          fill={muscle === 'panturrilha' ? active : inactive}
+          fill={muscle === 'panturrilha' || isRecovery ? active : inactive}
         />
       </svg>
-      <span className="text-[10px] font-semibold tracking-tight text-blue-700">
+      <span
+        className={`text-[10px] font-semibold tracking-tight ${
+          isRecovery ? 'text-emerald-700' : 'text-blue-700'
+        }`}
+      >
         {MUSCLE_LABELS[muscle]}
       </span>
     </div>
@@ -286,20 +303,62 @@ function MovementAnimation({ pattern }: { pattern: MovementPattern }) {
           </g>
         </svg>
       );
+
+    case 'cardio':
+      return (
+        <svg viewBox="0 0 220 124" className="h-full w-full" aria-hidden="true">
+          <line x1="52" y1="104" x2="168" y2="104" stroke="#CBD5E1" strokeWidth="5" strokeLinecap="round" />
+          <g className="anim-cardio">
+            <circle cx="110" cy="24" r="9.5" fill="#334155" />
+            <line x1="109" y1="36" x2="104" y2="68" stroke="#10B981" strokeWidth="11" strokeLinecap="round" />
+            <line x1="109" y1="42" x2="128" y2="54" stroke="#059669" strokeWidth="7" strokeLinecap="round" />
+            <line x1="109" y1="42" x2="90" y2="56" stroke="#059669" strokeWidth="7" strokeLinecap="round" />
+            <line x1="104" y1="68" x2="126" y2="86" stroke="#10B981" strokeWidth="9" strokeLinecap="round" />
+            <line x1="126" y1="86" x2="132" y2="101" stroke="#10B981" strokeWidth="8" strokeLinecap="round" />
+            <line x1="104" y1="68" x2="86" y2="88" stroke="#059669" strokeWidth="9" strokeLinecap="round" />
+            <line x1="86" y1="88" x2="76" y2="100" stroke="#059669" strokeWidth="8" strokeLinecap="round" />
+          </g>
+          <path d="M44 58 h14 l6-14 l8 24 l6-10 h12" fill="none" stroke="#34D399" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'mobility':
+      return (
+        <svg viewBox="0 0 220 124" className="h-full w-full" aria-hidden="true">
+          <line x1="56" y1="104" x2="164" y2="104" stroke="#CBD5E1" strokeWidth="5" strokeLinecap="round" />
+          <g className="anim-mobility">
+            <circle cx="110" cy="62" r="34" fill="none" stroke="#A7F3D0" strokeWidth="5" strokeDasharray="10 6" />
+            <circle cx="110" cy="40" r="8.5" fill="#334155" />
+            <line x1="110" y1="50" x2="110" y2="76" stroke="#10B981" strokeWidth="10" strokeLinecap="round" />
+            <line x1="110" y1="56" x2="82" y2="42" stroke="#059669" strokeWidth="7" strokeLinecap="round" />
+            <line x1="110" y1="56" x2="138" y2="42" stroke="#059669" strokeWidth="7" strokeLinecap="round" />
+            <line x1="110" y1="76" x2="94" y2="96" stroke="#10B981" strokeWidth="8" strokeLinecap="round" />
+            <line x1="110" y1="76" x2="126" y2="96" stroke="#10B981" strokeWidth="8" strokeLinecap="round" />
+          </g>
+        </svg>
+      );
   }
 }
 
-export function ExerciseVisual({ exercise, compact = false }: ExerciseVisualProps) {
+export function ExerciseVisual({
+  exercise,
+  compact = false,
+  cueOverride,
+}: ExerciseVisualProps) {
+  const isRecovery =
+    exercise.muscle === 'cardio' || exercise.muscle === 'mobilidade';
   return (
     <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/80">
       <div
-        className={`relative flex items-center justify-between bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100/80 px-4 ${
-          compact ? 'h-32' : 'h-44'
-        }`}
+        className={`relative flex items-center justify-between px-4 ${
+          isRecovery
+            ? 'bg-gradient-to-br from-slate-50 via-emerald-50/50 to-slate-100/80'
+            : 'bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100/80'
+        } ${compact ? 'h-32' : 'h-44'}`}
       >
         {/* Badge de equipamento discreta */}
         <span className="absolute top-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-xs ring-1 ring-slate-200/80">
-          {EQUIPMENT_LABELS[exercise.equipment]}
+          {isRecovery ? 'Recuperação ativa' : EQUIPMENT_LABELS[exercise.equipment]}
         </span>
 
         {/* Área principal: vídeo/GIF próprio se configurado, senão loop SVG animado */}
@@ -334,11 +393,17 @@ export function ExerciseVisual({ exercise, compact = false }: ExerciseVisualProp
 
       {/* 1 linha de Dica de Ouro — zero texto longo */}
       <div className="flex items-start gap-2.5 border-t border-slate-100 bg-white px-4 py-3">
-        <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[11px] font-bold text-blue-600">
+        <span
+          className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+            isRecovery
+              ? 'bg-emerald-50 text-emerald-600'
+              : 'bg-blue-50 text-blue-600'
+          }`}
+        >
           ✓
         </span>
         <p className="text-[13px] leading-snug font-medium text-slate-700">
-          {exercise.goldenCue}
+          {cueOverride ?? exercise.goldenCue}
         </p>
       </div>
     </div>

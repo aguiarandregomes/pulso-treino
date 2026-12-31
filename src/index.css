@@ -88,6 +88,16 @@
   50% { transform: rotate(-22deg) translateY(-6px); }
 }
 
+@keyframes demo-cardio {
+  0%, 100% { transform: translateY(0px) rotate(-3deg); }
+  50% { transform: translateY(-10px) rotate(3deg); }
+}
+
+@keyframes demo-mobility {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
+  50% { transform: scale(1.06) rotate(8deg); opacity: 1; }
+}
+
 .anim-push-h { animation: demo-push-h 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .anim-push-v { animation: demo-push-v 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .anim-pull-h { animation: demo-pull-h 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
@@ -99,3 +109,5 @@
 .anim-raise { animation: demo-raise 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 52% 38%; }
 .anim-calf { animation: demo-calf 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
 .anim-core { animation: demo-core 2.8s cubic-bezier(0.45, 0, 0.55, 1) infinite; transform-origin: 50% 72%; }
+.anim-cardio { animation: demo-cardio 1.8s ease-in-out infinite; transform-origin: 50% 60%; }
+.anim-mobility { animation: demo-mobility 3.4s ease-in-out infinite; transform-origin: 50% 55%; }

@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { APP_CONFIG } from '../config/app';
+import { MASCULINO_HIPERTROFIA_6D_PRESET } from '../data/presets';
 import { calculateProteinGoal } from '../engine/programGenerator';
 import type { OnboardingAnswers } from '../hooks/useAppState';
 import type {
@@ -17,6 +18,7 @@ import type {
   ExperienceLevel,
   FocusArea,
   JointLimitation,
+  ProgramPresetId,
   UserProfile,
   WorkoutDurationMinutes,
 } from '../types/workout';
@@ -94,11 +96,24 @@ export function OnboardingPage({
   const [limitations, setLimitations] = useState<JointLimitation[]>(
     initialProfile?.limitations ?? []
   );
+  const [presetId, setPresetId] = useState<ProgramPresetId>(
+    initialProfile?.presetId ?? 'auto'
+  );
 
   const toggleLimitation = (item: JointLimitation) => {
     setLimitations((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
     );
+  };
+
+  const applyPresetShortcut = () => {
+    setPresetId(MASCULINO_HIPERTROFIA_6D_PRESET.id);
+    setProfile(MASCULINO_HIPERTROFIA_6D_PRESET.profile);
+    setDaysPerWeek(MASCULINO_HIPERTROFIA_6D_PRESET.daysPerWeek);
+    setDurationMinutes(MASCULINO_HIPERTROFIA_6D_PRESET.durationMinutes);
+    setExperience('intermediario');
+    setFocus('equilibrado');
+    setStep(4);
   };
 
   const handleFinish = async (startNow: boolean) => {
@@ -115,6 +130,7 @@ export function OnboardingPage({
           focus,
           weightKg,
           limitations,
+          presetId,
         },
         startNow
       );
@@ -182,7 +198,7 @@ export function OnboardingPage({
           </div>
         </div>
 
-        <div className="pt-8 pb-4">
+        <div className="space-y-2.5 pt-8 pb-4">
           <button
             type="button"
             onClick={() => setStep(1)}
@@ -190,6 +206,22 @@ export function OnboardingPage({
           >
             Montar meu treino agora
             <ArrowRight className="h-5 w-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={applyPresetShortcut}
+            className="flex w-full items-center justify-between rounded-2xl bg-white px-4 py-3 text-left shadow-xs ring-1 ring-slate-200/90 transition hover:ring-blue-300 active:scale-[0.99]"
+          >
+            <div className="pr-2">
+              <div className="text-xs font-extrabold text-slate-900">
+                Ou usar Ficha Pronta · Hipertrofia Masculina (6 dias)
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Upper · Lower · Descanso Ativo · Push · Pull · Legs
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-blue-600" />
           </button>
         </div>
       </div>
@@ -363,8 +395,9 @@ export function OnboardingPage({
                     type="button"
                     onClick={() => {
                       setProfile(item.value);
-                      if (item.value === 'feminino' && weightKg === 75) {
-                        setWeightKg(62);
+                      if (item.value === 'feminino') {
+                        setPresetId('auto');
+                        if (weightKg === 75) setWeightKg(62);
                       }
                       if (item.value === 'masculino' && weightKg === 62) {
                         setWeightKg(75);
@@ -383,13 +416,61 @@ export function OnboardingPage({
             </div>
 
             <div className="mt-4 space-y-2.5">
+              {profile === 'masculino' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPresetId(MASCULINO_HIPERTROFIA_6D_PRESET.id);
+                    setDaysPerWeek(MASCULINO_HIPERTROFIA_6D_PRESET.daysPerWeek);
+                    setDurationMinutes(MASCULINO_HIPERTROFIA_6D_PRESET.durationMinutes);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-2xl p-4 text-left transition ${
+                    presetId === MASCULINO_HIPERTROFIA_6D_PRESET.id
+                      ? 'bg-slate-900 text-white shadow-md ring-2 ring-blue-500'
+                      : 'bg-blue-50/70 text-slate-900 shadow-xs ring-1 ring-blue-200 hover:bg-blue-50'
+                  }`}
+                >
+                  <div className="pr-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-extrabold">
+                        Ficha Pronta · {MASCULINO_HIPERTROFIA_6D_PRESET.shortName}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          presetId === MASCULINO_HIPERTROFIA_6D_PRESET.id
+                            ? 'bg-blue-500 text-white'
+                            : 'bg-blue-600 text-white'
+                        }`}
+                      >
+                        Sugestão
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-0.5 text-xs ${
+                        presetId === MASCULINO_HIPERTROFIA_6D_PRESET.id
+                          ? 'text-slate-200'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      Upper · Lower · Recuperação Ativa · Push · Pull · Legs
+                    </div>
+                  </div>
+                  {presetId === MASCULINO_HIPERTROFIA_6D_PRESET.id && (
+                    <Check className="h-5 w-5 shrink-0 text-blue-400" />
+                  )}
+                </button>
+              )}
+
               {FOCUS_OPTIONS.map((opt) => {
-                const selected = focus === opt.value;
+                const selected = presetId === 'auto' && focus === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setFocus(opt.value)}
+                    onClick={() => {
+                      setPresetId('auto');
+                      setFocus(opt.value);
+                    }}
                     className={`flex w-full items-center justify-between rounded-2xl p-4 text-left transition ${
                       selected
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
@@ -585,6 +666,14 @@ export function OnboardingPage({
             </p>
 
             <div className="mt-6 space-y-3 rounded-3xl bg-white p-5 shadow-xs ring-1 ring-slate-200/80">
+              {presetId === MASCULINO_HIPERTROFIA_6D_PRESET.id && (
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <span className="text-xs font-semibold text-slate-500">Programa</span>
+                  <span className="text-right text-sm font-bold text-blue-700">
+                    Ficha Pronta · Hipertrofia 6 Dias (5 força + 1 recuperação ativa)
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <span className="text-xs font-semibold text-slate-500">Frequência</span>
                 <span className="text-sm font-bold text-slate-900">

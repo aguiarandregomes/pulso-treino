@@ -128,11 +128,28 @@ export function ActiveWorkoutPage({
 
   const completedSetCount = draft.currentExerciseSets.length;
   const totalSetsForExercise = prescribed.sets;
-  const awaitingFeedback = completedSetCount >= totalSetsForExercise;
-  const isBodyweight = exercise.weightStep === 0;
+  const trackingUnit =
+    exercise.trackingUnit ?? (exercise.weightStep === 0 ? 'seconds' : 'reps');
+  const isMinutes = trackingUnit === 'minutes';
+  const isSeconds = trackingUnit === 'seconds';
+  const isRecoveryDay = Boolean(draft.wasRecovery) || isMinutes;
+  const hideWeightInput = isMinutes || isSeconds || exercise.weightStep === 0;
+  const isBodyweightWithOptionalLoad =
+    !hideWeightInput && exercise.starterWeightKg === 0 && exercise.weightStep > 0;
+  const awaitingFeedback =
+    !isRecoveryDay && completedSetCount >= totalSetsForExercise;
   const weightStep = exercise.weightStep || 2.5;
-  const weightLabel =
-    exercise.equipment === 'halteres' ? 'Peso por halter (kg)' : 'Peso (kg)';
+  const repStep = isMinutes || isSeconds ? 5 : 1;
+  const weightLabel = isBodyweightWithOptionalLoad
+    ? 'Carga extra / Aparelho (kg)'
+    : exercise.equipment === 'halteres'
+      ? 'Peso por halter (kg)'
+      : 'Peso (kg)';
+  const metaLabel =
+    currentPlanned.repGoalLabel ??
+    `${currentPlanned.minReps}–${currentPlanned.maxReps} ${
+      isMinutes ? 'min' : isSeconds ? 'seg' : 'reps'
+    }`;
 
   const applyWeightStep = (delta: number) => {
     const next = Math.max(0, Number((weightKg + delta).toFixed(1)));
@@ -177,12 +194,68 @@ export function ActiveWorkoutPage({
 
     const newSet: CompletedSet = {
       setNumber: completedSetCount + 1,
-      weightKg: isBodyweight ? 0 : safeWeight,
+      weightKg: hideWeightInput ? 0 : safeWeight,
       reps: Math.max(1, Math.round(reps)),
       completedAt: new Date().toISOString(),
     };
 
     const nextSets = [...draft.currentExerciseSets, newSet];
+
+    // Em dia de recuperação ativa, conclui a atividade sem pedir esforço muscular
+    if (isRecoveryDay && nextSets.length >= totalSetsForExercise) {
+      restTimer.skip();
+      const outcome = calculateNextProgression({
+        exerciseId: exercise.id,
+        sets: nextSets,
+        feedback: 'no_limite',
+        previousProgress: existingProgress,
+        wasDeload: false,
+        minReps: currentPlanned.minReps,
+        maxReps: currentPlanned.maxReps,
+      });
+
+      const log: CompletedExerciseLog = {
+        exerciseId: exercise.id,
+        originalExerciseId:
+          currentPlanned.originalExerciseId ??
+          draft.swappedOriginals?.[draft.currentExerciseIndex],
+        sets: nextSets,
+        feedback: 'no_limite',
+        wasCalibration: false,
+        hitPR: false,
+        nextWeightKg: 0,
+        nextTargetReps: outcome.nextTargetReps,
+        progressionLabel: outcome.progressionLabel,
+      };
+
+      const nextCompletedExercises = [...draft.completedExercises, log];
+      const nextPendingProgress: Record<string, ExerciseProgress> = {
+        ...pendingProgressUpdates,
+        [exercise.id]: outcome.updatedProgress,
+      };
+
+      const isLastExercise = draft.currentExerciseIndex >= draft.queue.length - 1;
+      if (isLastExercise) {
+        onFinishWorkout({
+          draft,
+          completedExercises: nextCompletedExercises,
+          updatedProgressList: Object.values(nextPendingProgress),
+        });
+        return;
+      }
+
+      showToast(`${exercise.shortName}: ${outcome.progressionLabel}`);
+      onUpdateDraft({
+        ...draft,
+        currentExerciseIndex: draft.currentExerciseIndex + 1,
+        currentExerciseSets: [],
+        completedExercises: nextCompletedExercises,
+        pendingProgressUpdates: nextPendingProgress,
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
     const nextDraft: ActiveWorkoutDraft = {
       ...draft,
       currentExerciseSets: nextSets,
@@ -224,6 +297,8 @@ export function ActiveWorkoutPage({
       feedback,
       previousProgress: existingProgress,
       wasDeload: draft.wasDeload,
+      minReps: currentPlanned.minReps,
+      maxReps: currentPlanned.maxReps,
     });
 
     const log: CompletedExerciseLog = {
@@ -350,19 +425,24 @@ export function ActiveWorkoutPage({
               <ListChecks className="h-3.5 w-3.5 text-blue-600" />
             </div>
             <div className="text-xs font-bold text-slate-700 tabular-nums">
-              Treino {draft.templateCode} · {formatClock(elapsedSeconds)}
+              {draft.wasRecovery ? 'Dia' : 'Treino'} {draft.templateCode} ·{' '}
+              {formatClock(elapsedSeconds)}
             </div>
           </button>
 
-          <button
-            type="button"
-            disabled={awaitingFeedback}
-            onClick={() => setSwapOpen(true)}
-            className="flex h-10 items-center gap-1.5 rounded-xl bg-amber-50 px-3 text-xs font-bold text-amber-800 ring-1 ring-amber-200 transition active:scale-95 disabled:opacity-40"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Ocupado
-          </button>
+          {isRecoveryDay ? (
+            <div className="w-16" aria-hidden="true" />
+          ) : (
+            <button
+              type="button"
+              disabled={awaitingFeedback}
+              onClick={() => setSwapOpen(true)}
+              className="flex h-10 items-center gap-1.5 rounded-xl bg-amber-50 px-3 text-xs font-bold text-amber-800 ring-1 ring-amber-200 transition active:scale-95 disabled:opacity-40"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Ocupado
+            </button>
+          )}
         </div>
 
         {/* Barra de progresso do treino */}
@@ -399,15 +479,19 @@ export function ActiveWorkoutPage({
                 Semana Leve · Recuperação
               </span>
             )}
+            {isRecoveryDay && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+                Recuperação ativa
+              </span>
+            )}
             <span className="text-xs font-semibold text-slate-400">
-              Meta: {currentPlanned.minReps}–{currentPlanned.maxReps}{' '}
-              {isBodyweight ? 'seg' : 'reps'}
+              Meta: {metaLabel}
             </span>
           </div>
           <h1 className="mt-1 text-2xl leading-tight font-extrabold tracking-tight text-slate-900">
             {exercise.name}
           </h1>
-          {prescribed.isCalibration && (
+          {prescribed.isCalibration && !isRecoveryDay && (
             <p className="mt-1 text-xs font-medium text-blue-700">
               Ajuste o peso para que as últimas 2 repetições fiquem bem difíceis.
             </p>
@@ -415,7 +499,7 @@ export function ActiveWorkoutPage({
         </div>
 
         {/* Loop visual animado + Mapa do músculo + 1 linha de Dica de Ouro */}
-        <ExerciseVisual exercise={exercise} />
+        <ExerciseVisual exercise={exercise} cueOverride={currentPlanned.cueOverride} />
 
         {/* Pílulas das séries deste exercício + Desfazer */}
         <div className="mt-4">
@@ -430,16 +514,24 @@ export function ActiveWorkoutPage({
                     doneSet
                       ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                       : isCurrent
-                        ? 'bg-blue-600 text-white shadow-sm'
+                        ? isRecoveryDay
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-blue-600 text-white shadow-sm'
                         : 'bg-white text-slate-400 ring-1 ring-slate-200/80'
                   }`}
                 >
-                  <span className="text-[10px] opacity-80">Série {idx + 1}</span>
+                  <span className="text-[10px] opacity-80">
+                    {isRecoveryDay ? 'Atividade' : `Série ${idx + 1}`}
+                  </span>
                   <span>
                     {doneSet
-                      ? isBodyweight
-                        ? `${doneSet.reps}s`
-                        : `${doneSet.weightKg}×${doneSet.reps}`
+                      ? isMinutes
+                        ? `${doneSet.reps} min`
+                        : isSeconds
+                          ? `${doneSet.reps}s`
+                          : doneSet.weightKg === 0
+                            ? `${doneSet.reps} reps`
+                            : `${doneSet.weightKg}×${doneSet.reps}`
                       : isCurrent
                         ? 'Agora'
                         : '—'}
@@ -516,8 +608,8 @@ export function ActiveWorkoutPage({
         {/* ÁREA DE AÇÃO: Controle da Série OU Feedback de 1 Toque */}
         {!awaitingFeedback ? (
           <section className="mt-3 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
-            <div className={`grid gap-3 ${isBodyweight ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              {!isBodyweight && (
+            <div className={`grid gap-3 ${hideWeightInput ? 'grid-cols-1' : 'grid-cols-2'}`}>
+              {!hideWeightInput && (
                 <div className="rounded-2xl bg-slate-50 p-3 text-center ring-1 ring-slate-200/70">
                   <div className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
                     {weightLabel}
@@ -550,18 +642,23 @@ export function ActiveWorkoutPage({
                       <Plus className="h-5 w-5" />
                     </button>
                   </div>
+                  {isBodyweightWithOptionalLoad && weightKg === 0 && (
+                    <div className="mt-1 text-[10px] font-semibold text-slate-400">
+                      0 = peso do corpo
+                    </div>
+                  )}
                 </div>
               )}
 
               <div className="rounded-2xl bg-slate-50 p-3 text-center ring-1 ring-slate-200/70">
                 <div className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                  {isBodyweight ? 'Segundos' : 'Repetições'}
+                  {isMinutes ? 'Minutos' : isSeconds ? 'Segundos' : 'Repetições'}
                 </div>
                 <div className="mt-2 flex items-center justify-between">
                   <button
                     type="button"
-                    aria-label="Diminuir repetições"
-                    onClick={() => setReps((r) => Math.max(1, r - 1))}
+                    aria-label={isMinutes ? 'Diminuir minutos' : isSeconds ? 'Diminuir segundos' : 'Diminuir repetições'}
+                    onClick={() => setReps((r) => Math.max(1, r - repStep))}
                     className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 active:scale-95"
                   >
                     <Minus className="h-5 w-5" />
@@ -571,8 +668,8 @@ export function ActiveWorkoutPage({
                   </span>
                   <button
                     type="button"
-                    aria-label="Aumentar repetições"
-                    onClick={() => setReps((r) => Math.min(120, r + 1))}
+                    aria-label={isMinutes ? 'Aumentar minutos' : isSeconds ? 'Aumentar segundos' : 'Aumentar repetições'}
+                    onClick={() => setReps((r) => Math.min(240, r + repStep))}
                     className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-700 shadow-xs ring-1 ring-slate-200 active:scale-95"
                   >
                     <Plus className="h-5 w-5" />
@@ -584,10 +681,16 @@ export function ActiveWorkoutPage({
             <button
               type="button"
               onClick={handleCompleteSet}
-              className="mt-4 flex h-15 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 text-lg font-extrabold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-700 active:scale-[0.98]"
+              className={`mt-4 flex h-15 w-full items-center justify-center gap-2 rounded-2xl text-lg font-extrabold text-white shadow-lg transition active:scale-[0.98] ${
+                isRecoveryDay
+                  ? 'bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700'
+                  : 'bg-blue-600 shadow-blue-600/25 hover:bg-blue-700'
+              }`}
             >
               <Check className="h-6 w-6" strokeWidth={3} />
-              Concluir Série {completedSetCount + 1} de {totalSetsForExercise}
+              {isRecoveryDay
+                ? 'Concluir atividade'
+                : `Concluir Série ${completedSetCount + 1} de ${totalSetsForExercise}`}
             </button>
           </section>
         ) : (

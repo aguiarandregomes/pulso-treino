@@ -83,6 +83,19 @@ export function getPrescribedTarget(
   isDeload: boolean
 ): PrescribedTarget {
   const exercise = getExerciseById(planned.exerciseId);
+  const trackingUnit =
+    exercise.trackingUnit ?? (exercise.weightStep === 0 ? 'seconds' : 'reps');
+
+  if (trackingUnit === 'minutes') {
+    return {
+      weightKg: 0,
+      targetReps: Math.round((planned.minReps + planned.maxReps) / 2),
+      sets: planned.sets,
+      isCalibration: false,
+      isDeload: false,
+    };
+  }
+
   const isCalibration = !progress || !progress.calibrated;
 
   const baseWeight = progress
@@ -95,13 +108,13 @@ export function getPrescribedTarget(
 
   if (isDeload) {
     const deloadWeight =
-      exercise.weightStep > 0
+      exercise.weightStep > 0 && baseWeight > 0
         ? roundToStep(baseWeight * 0.85, exercise.weightStep)
         : 0;
     return {
       weightKg: deloadWeight,
       targetReps: planned.minReps,
-      sets: Math.max(2, planned.sets - 1),
+      sets: planned.sets <= 1 ? 1 : Math.max(2, planned.sets - 1),
       isCalibration: false,
       isDeload: true,
     };
@@ -137,18 +150,52 @@ export function calculateNextProgression(params: {
   feedback: EffortFeedback;
   previousProgress?: ExerciseProgress;
   wasDeload: boolean;
+  minReps?: number;
+  maxReps?: number;
 }): ProgressionOutcome {
   const { exerciseId, sets, feedback, previousProgress, wasDeload } = params;
   const exercise = getExerciseById(exerciseId);
+  const minReps = params.minReps ?? exercise.minReps;
+  const maxReps = params.maxReps ?? exercise.maxReps;
+  const trackingUnit =
+    exercise.trackingUnit ?? (exercise.weightStep === 0 ? 'seconds' : 'reps');
   const now = new Date().toISOString();
 
-  const workingSets = sets.length > 0 ? sets : [{ setNumber: 1, weightKg: 0, reps: exercise.minReps, completedAt: now }];
+  const workingSets =
+    sets.length > 0
+      ? sets
+      : [{ setNumber: 1, weightKg: 0, reps: minReps, completedAt: now }];
 
   // Peso predominante (maior peso usado nas séries válidas)
   const topWeight = Math.max(...workingSets.map((s) => s.weightKg));
   const minRepsDone = Math.min(...workingSets.map((s) => s.reps));
   const avgRepsDone =
     workingSets.reduce((acc, s) => acc + s.reps, 0) / workingSets.length;
+
+  // Atividades de recuperação ativa em minutos não disputam PR nem progressão de carga
+  if (trackingUnit === 'minutes') {
+    const mins = Math.max(1, Math.round(avgRepsDone));
+    return {
+      nextWeightKg: 0,
+      nextTargetReps: mins,
+      hitPR: false,
+      newBestWeightKg: previousProgress?.bestWeightKg ?? 0,
+      newBest1RM: previousProgress?.bestEstimated1RM ?? 0,
+      progressionLabel: 'Recuperação ativa concluída',
+      updatedProgress: {
+        exerciseId,
+        currentWeightKg: 0,
+        targetReps: mins,
+        calibrated: true,
+        bestWeightKg: previousProgress?.bestWeightKg ?? 0,
+        bestEstimated1RM: previousProgress?.bestEstimated1RM ?? 0,
+        lastFeedback: feedback,
+        lastTrainedAt: now,
+        sessionsCount: (previousProgress?.sessionsCount ?? 0) + 1,
+      },
+    };
+  }
+
   const bestSet1RM = Math.max(
     ...workingSets.map((s) => estimate1RM(s.weightKg, s.reps))
   );
@@ -185,60 +232,80 @@ export function calculateNextProgression(params: {
 
   let nextWeightKg = topWeight;
   let nextTargetReps = Math.max(
-    exercise.minReps,
-    Math.min(exercise.maxReps, Math.round(avgRepsDone))
+    minReps,
+    Math.min(maxReps, Math.round(avgRepsDone))
   );
   let progressionLabel = '';
 
-  const isBodyweight = exercise.weightStep === 0;
-  const hitCeiling = minRepsDone >= exercise.maxReps;
-  const midPoint = Math.ceil((exercise.minReps + exercise.maxReps) / 2);
+  const isSeconds = trackingUnit === 'seconds' || exercise.weightStep === 0;
+  const isBodyweightWithOptionalLoad =
+    !isSeconds && topWeight === 0 && exercise.weightStep > 0;
+  const hitCeiling = minRepsDone >= maxReps;
+  const midPoint = Math.ceil((minReps + maxReps) / 2);
 
-  if (isBodyweight) {
+  if (isSeconds) {
     if (feedback === 'sobrou') {
-      nextTargetReps = Math.min(exercise.maxReps + 15, Math.round(avgRepsDone) + 5);
+      nextTargetReps = Math.min(maxReps + 15, Math.round(avgRepsDone) + 5);
       progressionLabel = `Ótimo! Próxima meta: ${nextTargetReps}s`;
     } else if (feedback === 'no_limite') {
-      nextTargetReps = Math.min(exercise.maxReps + 10, Math.round(avgRepsDone) + 3);
+      nextTargetReps = Math.min(maxReps + 10, Math.round(avgRepsDone) + 3);
       progressionLabel = `No ponto! Próxima meta: ${nextTargetReps}s`;
     } else {
-      nextTargetReps = Math.max(exercise.minReps, Math.round(avgRepsDone));
+      nextTargetReps = Math.max(minReps, Math.round(avgRepsDone));
       progressionLabel = `Mantém ${nextTargetReps}s para consolidar`;
     }
-  } else if (feedback === 'pesado' || avgRepsDone < exercise.minReps) {
+  } else if (isBodyweightWithOptionalLoad) {
+    nextWeightKg = 0;
+    if (feedback === 'pesado') {
+      nextTargetReps = Math.max(minReps, Math.round(avgRepsDone));
+      progressionLabel = `Mantém ${nextTargetReps} reps (use assistência se precisar)`;
+    } else if (hitCeiling && feedback === 'sobrou') {
+      nextTargetReps = Math.min(maxReps + 2, Math.round(avgRepsDone) + 1);
+      progressionLabel = `Ótimo! Próxima meta: +1 rep ou adicionar ${exercise.weightStep} kg`;
+    } else if (feedback === 'sobrou') {
+      nextTargetReps = Math.min(maxReps, Math.round(avgRepsDone) + 2);
+      progressionLabel = `Ótimo! Próxima meta: ${nextTargetReps} reps`;
+    } else {
+      nextTargetReps = Math.min(maxReps, Math.round(avgRepsDone) + 1);
+      progressionLabel = `No ponto! Próxima meta: ${nextTargetReps} reps`;
+    }
+  } else if (feedback === 'pesado' || avgRepsDone < minReps) {
     // Pesado demais: reduz um degrau se ficou abaixo do piso, ou mantém para consolidar
-    if (avgRepsDone < exercise.minReps - 1 || (feedback === 'pesado' && minRepsDone < exercise.minReps)) {
+    if (
+      avgRepsDone < minReps - 1 ||
+      (feedback === 'pesado' && minRepsDone < minReps)
+    ) {
       nextWeightKg = roundToStep(
         Math.max(exercise.weightStep, topWeight - exercise.weightStep),
         exercise.weightStep
       );
-      nextTargetReps = exercise.minReps;
+      nextTargetReps = minReps;
       progressionLabel = `Ajustado para ${nextWeightKg} kg (foco na execução perfeita)`;
     } else {
       nextWeightKg = topWeight;
-      nextTargetReps = exercise.minReps;
-      progressionLabel = `Mantém ${nextWeightKg} kg até dominar ${exercise.minReps} reps`;
+      nextTargetReps = minReps;
+      progressionLabel = `Mantém ${nextWeightKg} kg até dominar ${minReps} reps`;
     }
   } else if (hitCeiling) {
     // Bateu o teto da faixa com boa técnica -> SOBE CARGA!
     const bump = feedback === 'sobrou' ? exercise.weightStep * 1 : exercise.weightStep;
     nextWeightKg = roundToStep(topWeight + bump, exercise.weightStep);
-    nextTargetReps = exercise.minReps;
+    nextTargetReps = minReps;
     progressionLabel = `Sobe para ${nextWeightKg} kg × ${nextTargetReps} na próxima`;
   } else if (feedback === 'sobrou') {
     if (avgRepsDone >= midPoint) {
       nextWeightKg = roundToStep(topWeight + exercise.weightStep, exercise.weightStep);
-      nextTargetReps = exercise.minReps;
+      nextTargetReps = minReps;
       progressionLabel = `Fácil demais! Sobe para ${nextWeightKg} kg na próxima`;
     } else {
       nextWeightKg = topWeight;
-      nextTargetReps = Math.min(exercise.maxReps, Math.round(avgRepsDone) + 2);
+      nextTargetReps = Math.min(maxReps, Math.round(avgRepsDone) + 2);
       progressionLabel = `Meta sobe para ${nextWeightKg} kg × ${nextTargetReps} reps`;
     }
   } else {
     // feedback === 'no_limite' dentro da faixa -> +1 rep na próxima sessão
     nextWeightKg = topWeight;
-    nextTargetReps = Math.min(exercise.maxReps, Math.round(avgRepsDone) + 1);
+    nextTargetReps = Math.min(maxReps, Math.round(avgRepsDone) + 1);
     progressionLabel = `No limite ideal! Próxima meta: ${nextWeightKg} kg × ${nextTargetReps} reps`;
   }
 
@@ -276,7 +343,8 @@ export function advanceProgramAfterSession(
   daysPerWeek: number,
   completedExercises: CompletedExerciseLog[],
   wasDeload: boolean,
-  completedTemplateId?: string
+  completedTemplateId?: string,
+  wasRecovery = false
 ): TrainingProgram {
   const now = new Date().toISOString();
   const completedIdx = completedTemplateId
@@ -296,7 +364,9 @@ export function advanceProgramAfterSession(
   const heavyRatio =
     completedExercises.length > 0 ? heavyCount / completedExercises.length : 0;
 
-  if (wasDeload) {
+  if (wasRecovery) {
+    // Dia de recuperação ativa avança a fila normalmente sem acumular fadiga nem alterar deload
+  } else if (wasDeload) {
     // Se fechou uma semana inteira de deload (ou final do ciclo), inicia próximo ciclo renovado
     const finishedDeloadWeek =
       completedInCycle >= sessionsPerCycle ||
@@ -361,7 +431,7 @@ export function computeStrengthGainPercent(sessions: WorkoutSession[]): number {
   const latestByExercise = new Map<string, number>();
 
   for (const session of ordered) {
-    if (session.wasDeload) continue;
+    if (session.wasDeload || session.wasRecovery) continue;
     for (const ex of session.exercises) {
       if (ex.sets.length === 0) continue;
       const best = Math.max(...ex.sets.map((s) => estimate1RM(s.weightKg, s.reps)));

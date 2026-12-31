@@ -8,7 +8,7 @@ import { PlanPage } from './pages/PlanPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutSummaryPage } from './pages/WorkoutSummaryPage';
-import type { WorkoutSession } from './types/workout';
+import type { ProgramPresetId, WorkoutSession } from './types/workout';
 
 export function App() {
   const app = useAppState();
@@ -18,6 +18,8 @@ export function App() {
   const [pendingTemplateIndex, setPendingTemplateIndex] = useState<number | null>(
     null
   );
+  const [pendingPresetSwitch, setPendingPresetSwitch] =
+    useState<ProgramPresetId | null>(null);
   const [lastFinishedSession, setLastFinishedSession] =
     useState<WorkoutSession | null>(null);
 
@@ -137,6 +139,13 @@ export function App() {
           program={app.program}
           progressMap={app.exerciseProgress}
           onStartTemplate={(idx) => void handleStartTemplate(idx)}
+          onSelectPreset={(presetId) => {
+            if (app.activeDraft) {
+              setPendingPresetSwitch(presetId);
+              return;
+            }
+            void app.selectProgramPreset(presetId);
+          }}
         />
       )}
 
@@ -203,6 +212,49 @@ export function App() {
                 className="h-11 w-full rounded-2xl bg-rose-50 text-sm font-bold text-rose-600"
               >
                 Descartar pausado e começar novo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmação para trocar de ficha quando existe treino pausado */}
+      {pendingPresetSwitch !== null && app.activeDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-5 backdrop-blur-xs"
+          onClick={() => setPendingPresetSwitch(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-extrabold text-slate-900">
+              Trocar de programa agora?
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-500">
+              Você tem um treino pausado em andamento. Ao trocar de ficha, o rascunho atual será descartado (seu histórico de cargas continua salvo).
+            </p>
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPresetSwitch(null);
+                  setInWorkoutScreen(true);
+                }}
+                className="h-12 w-full rounded-2xl bg-blue-600 text-sm font-bold text-white"
+              >
+                Continuar treino pausado
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetPreset = pendingPresetSwitch;
+                  setPendingPresetSwitch(null);
+                  void app.selectProgramPreset(targetPreset);
+                }}
+                className="h-11 w-full rounded-2xl bg-rose-50 text-sm font-bold text-rose-600"
+              >
+                Descartar pausado e trocar ficha
               </button>
             </div>
           </div>

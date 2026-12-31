@@ -60,6 +60,7 @@ export function HomePage({
 
   const nextTemplate =
     program.templates[program.nextTemplateIndex] ?? program.templates[0];
+  const isRecoveryNext = nextTemplate.kind === 'recovery';
   const cycle = getCycleStatus(program, profile.daysPerWeek);
   const workoutsThisWeek = getWorkoutsThisWeek(sessions);
   const strengthGainPct = computeStrengthGainPercent(sessions);
@@ -138,8 +139,15 @@ export function HomePage({
       {/* CARD PRINCIPAL: Próximo Treino na Fila Inteligente */}
       <section className="mt-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200/80">
         <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">
-            Próximo da sua fila · Treino {nextTemplate.code}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+              isRecoveryNext
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-blue-50 text-blue-700'
+            }`}
+          >
+            Próximo da sua fila · {isRecoveryNext ? 'Dia' : 'Treino'}{' '}
+            {nextTemplate.code}
           </span>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
             <Clock className="h-3.5 w-3.5" />~{nextTemplate.estimatedMinutes} min
@@ -151,7 +159,7 @@ export function HomePage({
         </h2>
         <p className="mt-0.5 text-sm text-slate-500">{nextTemplate.subtitle}</p>
 
-        {cycle.isDeloadWeek && (
+        {cycle.isDeloadWeek && !isRecoveryNext && (
           <div className="mt-3 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900 ring-1 ring-amber-200/80">
             <strong>Semana de Recuperação Inteligente:</strong> cargas e séries um pouco mais leves hoje para seus músculos consolidarem o crescimento.
           </div>
@@ -167,7 +175,8 @@ export function HomePage({
             </span>
           ))}
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">
-            {nextTemplate.exercises.length} exercícios
+            {nextTemplate.exercises.length}{' '}
+            {isRecoveryNext ? 'atividades' : 'exercícios'}
           </span>
         </div>
 
@@ -180,12 +189,18 @@ export function HomePage({
               onStartWorkout();
             }
           }}
-          className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 text-base font-bold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-700 active:scale-[0.99]"
+          className={`mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold text-white shadow-lg transition active:scale-[0.99] ${
+            isRecoveryNext
+              ? 'bg-emerald-600 shadow-emerald-600/25 hover:bg-emerald-700'
+              : 'bg-blue-600 shadow-blue-600/25 hover:bg-blue-700'
+          }`}
         >
           <Play className="h-5 w-5 fill-current" />
           {activeDraft && activeDraft.templateId === nextTemplate.id
-            ? `Continuar Treino ${nextTemplate.code}`
-            : `Começar Treino ${nextTemplate.code}`}
+            ? `Continuar ${isRecoveryNext ? 'Dia' : 'Treino'} ${nextTemplate.code}`
+            : isRecoveryNext
+              ? `Iniciar Recuperação (Dia ${nextTemplate.code})`
+              : `Começar Treino ${nextTemplate.code}`}
         </button>
 
         <button

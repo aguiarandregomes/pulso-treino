@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config/app';
 import { EXERCISES, getExerciseById } from '../data/exercises';
+import { getProgramPresetById } from '../data/presets';
 import type {
   DaysPerWeek,
   ExerciseDefinition,
@@ -26,7 +27,11 @@ export function getStarterWeight(
   exercise: ExerciseDefinition,
   user: Pick<UserProfile, 'profile' | 'experience' | 'weightKg'>
 ): number {
-  if (exercise.equipment === 'peso_corporal' || exercise.weightStep === 0) {
+  if (
+    exercise.equipment === 'peso_corporal' ||
+    exercise.weightStep <= 0 ||
+    exercise.starterWeightKg <= 0
+  ) {
     return 0;
   }
 
@@ -574,12 +579,77 @@ export function calculateProteinGoal(weightKg: number): number {
 
 /**
  * Gera um programa "done for you" pronto para começar imediatamente,
- * adaptado para frequência, tempo, experiência, foco e articulações.
+ * adaptado para frequência, tempo, experiência, foco e articulações,
+ * ou instancia diretamente uma ficha pronta selecionada (ex: Hipertrofia 6 dias).
  */
 export function generateTrainingProgram(user: UserProfile): TrainingProgram {
+  const now = new Date().toISOString();
+  const preset = getProgramPresetById(user.presetId);
+
+  if (preset) {
+    const templates: WorkoutTemplate[] = preset.templates.map((raw) => {
+      const usedIds = new Set<string>();
+      const exercises: PlannedExercise[] = [];
+
+      for (const item of raw.exercises) {
+        if (raw.kind === 'recovery') {
+          usedIds.add(item.exerciseId);
+          exercises.push({ ...item });
+          continue;
+        }
+
+        const safe = resolveJointSafeExercise(
+          item.exerciseId,
+          user.limitations,
+          usedIds
+        );
+        if (usedIds.has(safe.id)) continue;
+        usedIds.add(safe.id);
+
+        const wasSubstituted = safe.id !== item.exerciseId;
+        exercises.push({
+          exerciseId: safe.id,
+          sets: item.sets,
+          minReps: item.minReps,
+          maxReps: item.maxReps,
+          restSeconds: wasSubstituted ? safe.restSeconds : item.restSeconds,
+          ...(item.repGoalLabel && !wasSubstituted
+            ? { repGoalLabel: item.repGoalLabel }
+            : {}),
+          ...(item.cueOverride && !wasSubstituted
+            ? { cueOverride: item.cueOverride }
+            : {}),
+        });
+      }
+
+      return {
+        id: raw.id,
+        code: raw.code,
+        title: raw.title,
+        subtitle: raw.subtitle,
+        estimatedMinutes: raw.estimatedMinutes,
+        kind: raw.kind,
+        exercises,
+      };
+    });
+
+    return {
+      id: 'current',
+      splitName: preset.splitName,
+      presetId: preset.id,
+      templates,
+      nextTemplateIndex: 0,
+      cycleNumber: 1,
+      completedInCycle: 0,
+      deloadActive: false,
+      consecutiveFatigueSessions: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
   const rawTemplates = getBaseTemplates(user.daysPerWeek, user.focus, user.profile);
   const budget = getDurationBudget(user.durationMinutes);
-  const now = new Date().toISOString();
 
   const templates: WorkoutTemplate[] = rawTemplates.map((raw) => {
     const usedIds = new Set<string>();
@@ -617,6 +687,7 @@ export function generateTrainingProgram(user: UserProfile): TrainingProgram {
       title: raw.title,
       subtitle: raw.subtitle,
       estimatedMinutes,
+      kind: 'strength',
       exercises,
     };
   });
@@ -624,6 +695,7 @@ export function generateTrainingProgram(user: UserProfile): TrainingProgram {
   return {
     id: 'current',
     splitName: getSplitLabel(user.daysPerWeek),
+    presetId: 'auto',
     templates,
     nextTemplateIndex: 0,
     cycleNumber: 1,
